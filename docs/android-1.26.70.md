@@ -13,7 +13,7 @@ The package manifest lists both `1.26.70` and `1.26.70.03`. LeviLauncher compare
 
 ## Runtime integration
 
-The Android adapter uses Preloader's signature resolver and hook API against libminecraftpe.so. It checks the version-family signatures before installing the post-UI render hook. It reads the active player skin from the runtime Player::mSkin -> SerializedSkinRef -> SerializedSkinImpl -> SkinImage path and uses the shared face/hat extraction and locator projection code.
+The Android adapter scans libminecraftpe.so with its own signature scanner (`SignatureScanner`, based on `dl_iterate_phdr`, like BedrockTools) and uses Preloader's hook API. It deliberately does not import `pl::memory::resolveSignature`, which some LeviLauncher builds do not export. It checks the version-family signatures before installing the post-UI render hook. It reads the active player skin from the runtime Player::mSkin -> SerializedSkinRef -> SerializedSkinImpl -> SkinImage path and uses the shared face/hat extraction and locator projection code.
 
 Preloader's public API does not expose the client's locator UIControl tree or server waypoint color map. The Android adapter therefore places heads over the vanilla bottom-center locator region using the current HUD surface size, and uses a neutral ring color. It filters players to active player actors within the locator projection view. This is not yet a byte-for-byte replacement of every vanilla locator dot or a claim that the vanilla server ring color is available on Android.
 

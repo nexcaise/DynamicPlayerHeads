@@ -99,6 +99,10 @@ jobs:
           readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           "$readelf" -h "$so" | grep -E "Machine:.*AArch64"
           "$readelf" --dyn-syms "$so" | grep -q PLGetModRegistration
+          # Not exported by every LeviLauncher build -> dlopen would fail at runtime.
+          if "$readelf" --dyn-syms "$so" | grep -q resolveSignature; then
+            echo "library imports pl::memory::resolveSignature"; exit 1
+          fi
           ls -l "$so"
 
       - name: Package .mcmod / .levipack

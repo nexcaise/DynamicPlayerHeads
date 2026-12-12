@@ -54,7 +54,10 @@ bool AndroidPlayerHeads::load(pl::mod::ModContext& context) {
     }
 
     if (!mGame.resolve()) {
-        context.logger().error("Required 1.26.70 game signatures were not found. The HUD hook was not installed.");
+        std::string const failed = mGame.failedSignature() != nullptr ? mGame.failedSignature() : "?";
+        context.logger().error(
+            "Required 1.26.70 game signature '" + failed + "' was not found (or is ambiguous). The HUD hook was not installed."
+        );
         return false;
     }
     OverlayRenderer::getInstance().setGameApi(mGame);

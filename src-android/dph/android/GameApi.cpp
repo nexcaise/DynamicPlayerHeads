@@ -1,6 +1,6 @@
 #include "dph/android/GameApi.h"
 
-#include "pl/memory/Signature.hpp"
+#include "dph/android/SignatureScanner.h"
 
 namespace dph::android {
 
@@ -29,24 +29,37 @@ inline constexpr std::string_view SigHudFinish =
     "? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 FD 03 00 91 ? ? ? F9 ? ? ? 1E";
 
 std::uintptr_t findSignature(std::string_view signature) {
-    return pl::memory::resolveSignature(signature, GameLibrary);
+    return SignatureScanner::find(GameLibrary, signature);
 }
 
 } // namespace
 
 bool GameApi::resolve() {
-    auto const localPlayer = findSignature(SigGetLocalPlayer);
-    auto const isPlayer    = findSignature(SigActorIsPlayer);
-    auto const actorList   = findSignature(SigRuntimeActorList);
-    auto const hudFinish   = findSignature(SigHudFinish);
-    if (!localPlayer || !isPlayer || !actorList || !hudFinish) {
-        return false;
+    mFailedSignature = nullptr;
+
+    struct Entry {
+        char const*      name;
+        std::string_view signature;
+        std::uintptr_t   address = 0;
+    };
+    Entry entries[] = {
+        {"getLocalPlayer", SigGetLocalPlayer},
+        {"actorIsPlayer", SigActorIsPlayer},
+        {"runtimeActorList", SigRuntimeActorList},
+        {"hudFinish", SigHudFinish},
+    };
+    for (auto& entry : entries) {
+        entry.address = findSignature(entry.signature);
+        if (entry.address == 0) {
+            mFailedSignature = entry.name; // reported by the caller
+            return false;
+        }
     }
 
-    mGetLocalPlayer   = reinterpret_cast<GetLocalPlayerFn>(localPlayer);
-    mActorIsPlayer    = reinterpret_cast<ActorIsPlayerFn>(isPlayer);
-    mRuntimeActorList = reinterpret_cast<RuntimeActorListFn>(actorList);
-    mHudFinish        = hudFinish;
+    mGetLocalPlayer   = reinterpret_cast<GetLocalPlayerFn>(entries[0].address);
+    mActorIsPlayer    = reinterpret_cast<ActorIsPlayerFn>(entries[1].address);
+    mRuntimeActorList = reinterpret_cast<RuntimeActorListFn>(entries[2].address);
+    mHudFinish        = entries[3].address;
     return true;
 }
 

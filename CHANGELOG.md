@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GTest suites under `src-test/common`, run with `xmake test`.
 - `scripts/format_all.py` and LeviLamina's `.clang-format` / `.clang-tidy` / `.clangd`.
 
+### Fixed
+
+- Android: `UnsatisfiedLinkError: dlopen failed: cannot locate symbol "_ZN2pl6memory16resolveSignature..."`. Preloader's `pl::memory::resolveSignature` is not exported by every LeviLauncher build, so the mod now scans `libminecraftpe.so` with its own `SignatureScanner` (as BedrockTools does) and no longer imports that symbol.
+- Android: a failed signature lookup now logs which signature was missing or ambiguous.
+
 ### Changed
 
 - Repository layout now follows LeviLamina: `src`, `src-android`, `src-windows`, `src-test`, a single `xmake.lua`, one `build.yml` workflow.
