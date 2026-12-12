@@ -9,22 +9,38 @@ A native Minecraft Bedrock client mod that replaces vanilla player locator-bar d
 
 The Android manifest explicitly accepts both version strings, since LeviLauncher compares the complete profile version.
 
-The platform-independent head extraction, skin cache, server waypoint cache, marker projection, and automated tests live in `src/shared`.
+## Repository layout
 
-## Shared core status
+| Path | What it is |
+| ---- | ---------- |
+| `src/dph/core` | Platform-independent core: head extraction, skin cache, waypoint cache, marker projection. Header-only, no game dependencies. |
+| `src-android/dph/android` | Android (Preloader) adapter. |
+| `src-windows/dph/win` | Windows (LeviLamina client) adapter. |
+| `src-test/common` | GTest suites for the core. |
+| `scripts` | `format_all.py` (applies / checks `.clang-format`). |
+| `docs` | Platform notes and contributor guides. |
+| `manifest.json`, `manifest.android.json`, `lip.toml` | Package metadata (Windows template, Android, LIP). |
 
-The complete CMake test suite passed on both Ubuntu and Windows in [GitHub Actions run #7](https://github.com/rahafburghli-wq/Dynamic-player-heads/actions/runs/48793596162).
+## Building
 
-## Windows status
+Everything is built with [xmake](https://xmake.io). See [docs/contributing/building.md](docs/contributing/building.md).
 
-The Windows adapter is wired to LeviLamina's `AfterUIRenderEvent`. It finds the live `locator_bar` control in the current UI control tree, reads player positions from the client level's server-fed `PlayerLocationReceiver`, gets the player color from `PlayerListManager`, reads the active `Player::mSkin` image, and draws the generated head plus color ring with `MinecraftUIRenderContext`.
+```sh
+# Core tests (any host)
+xmake f --tests=y && xmake build && xmake test
 
-A GitHub Actions workflow builds it against the pinned LeviLamina 26.60.14 client SDK and packages the native mod directory.
+# Android ARM64 (.mcmod / .levipack)
+xmake f -p android -a arm64-v8a -m release --ndk=$ANDROID_NDK_HOME --ndk_sdkver=26 -y
+xmake package -y -o dist
 
-## Android status
+# Windows (LeviLamina 26.60.14 client)
+xmake f -p windows -a x64 -m release -y && xmake
+```
 
-Android is built separately for Bedrock 1.26.70 / profile 1.26.70.03. The Android adapter and package workflow are maintained under `android/`; the Windows DLL must never be loaded by the Android client.
+## Status
 
-## Native integration notes
+- **Core:** covered by the GTest suites (`xmake test`).
+- **Windows:** the adapter is wired to LeviLamina's `AfterUIRenderEvent`. It finds the live `locator_bar` control, reads player positions from the client level's server-fed `PlayerLocationReceiver`, gets the player color from `PlayerListManager`, reads the active `Player::mSkin` image and draws the head plus color ring with `MinecraftUIRenderContext`.
+- **Android:** see [docs/android-1.26.70.md](docs/android-1.26.70.md). The Windows DLL must never be loaded by the Android client.
 
-See [docs/native-integration-status.md](docs/native-integration-status.md) for the engine-version gates and remaining validation steps.
+Engine-version gates and remaining validation steps: [docs/native-integration-status.md](docs/native-integration-status.md).

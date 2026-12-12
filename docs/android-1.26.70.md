@@ -19,8 +19,29 @@ Preloader's public API does not expose the client's locator UIControl tree or se
 
 The runtime signature and skin structure references are adapted independently from the published BedrockTools v1.5.16 SDK metadata, which covers the 1.26.7x.x Bedrock family. Exact device runtime validation on 1.26.70.03 is still required before declaring the package game-tested.
 
-## Build
+## Source layout
 
-GitHub Actions workflow: .github/workflows/android-1.26.70.yml
+| Path | Contents |
+| ---- | -------- |
+| `src/dph/core` | Platform-independent core (shared with Windows) |
+| `src-android/dph/android` | `GameMemory` (offsets, skin reader), `GameApi` (signatures), `OverlayRenderer` (per-frame overlay), `AndroidMod` (Preloader entry point and hook) |
+| `manifest.android.json` | Package manifest bundled into the `.mcmod` / `.levipack` |
 
-The workflow checks out the pinned Preloader Android API headers, compiles the native mod directly with the Android NDK 28.2.13676358 for arm64-v8a, verifies the exported Preloader registration symbol, then packages both .mcmod and .levipack artifacts. Preloader itself is part of the LeviLauncher runtime; the mod's imported Preloader API symbols are resolved by the loader when the mod is loaded.
+## Build (xmake)
+
+The Android target is built with [xmake](https://xmake.io) (2.8.5+) and the Android NDK (28.2.13676358 recommended, API 26).
+
+```sh
+xmake f -p android -a arm64-v8a -m release --ndk=$ANDROID_NDK_HOME --ndk_sdkver=26 -y
+xmake build -y -v
+xmake package -y -o dist   # dist/DynamicPlayerHeads-Android-1.26.70.{mcmod,levipack}
+```
+
+xmake fetches the pinned Preloader Android API headers (commit `cc08b40`, header-only) and fmt 11.2.0 (header-only) automatically. The native library is built as a shared `libdynamic_player_heads.so` linked against the shared `libc++` (the same runtime as the game), with `-O2`, ThinLTO, hidden visibility, `--gc-sections`, `--icf=safe`, 16 KiB max page size and stripped symbols. Imported Preloader symbols are resolved by the loader at load time. `xmake package` bundles the library with `manifest.android.json`.
+
+CI: the `android` job in `.github/workflows/build.yml` runs exactly these commands, then checks that the library is AArch64 and exports `PLGetModRegistration`.
+
+## Runtime behaviour notes
+
+- Player skins are re-read every 30 frames (and immediately for new players) instead of every frame; head pixels are hashed on the 8x8 face rather than the 64x64 texture, so change detection is almost free.
+- Draw commands and per-player texture ids are reused across frames, and texture bookkeeping is pruned together with the overlay cache.

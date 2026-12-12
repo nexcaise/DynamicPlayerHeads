@@ -1,0 +1,166 @@
+name: Build
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+      - src/**
+      - src-android/**
+      - src-windows/**
+      - src-test/**
+      - xmake.lua
+      - manifest.json
+      - manifest.android.json
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build.yml
+      - src/**
+      - src-android/**
+      - src-windows/**
+      - src-test/**
+      - xmake.lua
+      - manifest.json
+      - manifest.android.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NDK_VERSION: 28.2.13676358
+  NDK_API_LEVEL: 26
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/format_all.py --check
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.xmake/packages
+          key: xmake-tests-${{ runner.os }}-${{ hashFiles('xmake.lua') }}
+
+      - run: xmake f -y -m release --tests=y
+      - run: xmake build -y -v
+      - run: xmake test -v
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+
+      - name: Install Android NDK
+        run: |
+          sdkmanager --install "ndk;${NDK_VERSION}"
+          test -d "$ANDROID_HOME/ndk/${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.xmake/packages
+          key: xmake-android-${{ runner.os }}-${{ hashFiles('xmake.lua') }}
+
+      - name: Configure
+        run: |
+          xmake f -y -p android -a arm64-v8a -m release \
+            --ndk="$ANDROID_NDK_HOME" --ndk_sdkver="$NDK_API_LEVEL"
+
+      - name: Build
+        run: xmake build -y -v
+
+      - name: Verify native library
+        run: |
+          so=build/android/arm64-v8a/release/libdynamic_player_heads.so
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$readelf" -h "$so" | grep -E "Machine:.*AArch64"
+          "$readelf" --dyn-syms "$so" | grep -q PLGetModRegistration
+          ls -l "$so"
+
+      - name: Package .mcmod / .levipack
+        run: |
+          xmake package -y -o dist
+          unzip -t dist/DynamicPlayerHeads-Android-1.26.70.mcmod
+          cmp dist/DynamicPlayerHeads-Android-1.26.70.mcmod dist/DynamicPlayerHeads-Android-1.26.70.levipack
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dynamic-Player-Heads-Android-1.26.70-ARM64
+          path: |
+            dist/*.mcmod
+            dist/*.levipack
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "3.1.3"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/.xmake
+          key: xmake-levilamina-26.60.14-${{ hashFiles('xmake.lua') }}
+          restore-keys: |
+            xmake-levilamina-26.60.14-
+
+      - name: Setup LLVM
+        uses: ZhongRuoyu/setup-llvm@v0
+        with:
+          llvm-version: 22
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - run: xmake repo -u
+      - run: xmake f -a x64 -m release -p windows -v -y
+      - run: xmake -v -y
+
+      - name: Collect package
+        shell: pwsh
+        run: |
+          $manifest = Get-ChildItem -Path bin -Filter manifest.json -Recurse | Select-Object -First 1
+          if (-not $manifest) { throw "LeviLamina modpacker did not produce manifest.json." }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $zip = 'dist/dynamic-player-heads-26.60.14-client-windows-x64.zip'
+          Compress-Archive -Path (Join-Path $manifest.Directory.FullName '*') -DestinationPath $zip -Force
+          if (-not (Test-Path $zip)) { throw "Windows package was not created." }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dynamic-Player-Heads-Windows-LeviLamina-26.60.14
+          path: |
+            dist/*.zip
+            bin/
+          if-no-files-found: error
