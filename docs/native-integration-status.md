@@ -27,7 +27,7 @@ The Windows workflow pins the LeviLamina dependency to 26.60.14 and builds a cli
 
 ## Android: Bedrock 1.26.70 ARM64
 
-Android is a separate Preloader-native build. The intended package targets Bedrock 1.26.70 only. Skin extraction follows the current Bedrock skin atlas layout: front face at (8, 8) with the outer head/hat layer at (40, 8).
+Android is a separate native build on the Minsa SDK (CMake, no Preloader). The intended package targets Bedrock 1.26.70 only. Skin extraction follows the current Bedrock skin atlas layout: front face at (8, 8) with the outer head/hat layer at (40, 8).
 
 Android runtime signature/layout verification against the exact 1.26.70 `libminecraftpe.so` is still required. The project must not silently reuse the Windows LeviLamina DLL or claim Android runtime testing based solely on CI compilation.
 

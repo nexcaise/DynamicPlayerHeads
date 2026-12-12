@@ -9,6 +9,10 @@ on:
       - src-windows/**
       - src-test/**
       - xmake.lua
+      - CMakeLists.txt
+      - CMakePresets.json
+      - cmake/**
+      - third_party/**
       - manifest.json
       - manifest.android.json
   push:
@@ -20,6 +24,10 @@ on:
       - src-windows/**
       - src-test/**
       - xmake.lua
+      - CMakeLists.txt
+      - CMakePresets.json
+      - cmake/**
+      - third_party/**
       - manifest.json
       - manifest.android.json
   workflow_dispatch:
@@ -61,10 +69,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: xmake-io/github-action-setup-xmake@v1
-        with:
-          xmake-version: "2.9.9"
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -80,43 +84,44 @@ jobs:
           test -d "$ANDROID_HOME/ndk/${NDK_VERSION}"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
-      - uses: actions/cache@v6
-        with:
-          path: ~/.xmake/packages
-          key: xmake-android-${{ runner.os }}-${{ hashFiles('xmake.lua') }}
+      - name: Install Ninja
+        run: sudo apt-get install -y ninja-build
 
       - name: Configure
-        run: |
-          xmake f -y -p android -a arm64-v8a -m release \
-            --ndk="$ANDROID_NDK_HOME" --ndk_sdkver="$NDK_API_LEVEL"
+        run: cmake --preset android-release
 
-      - name: Build
-        run: xmake build -y -v
+      - name: Build and package
+        run: cmake --build --preset android-release --verbose
 
       - name: Verify native library
         run: |
-          so=build/android/arm64-v8a/release/libdynamic_player_heads.so
+          so=build/android-release/libdynamic_player_heads.so
           readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           "$readelf" -h "$so" | grep -E "Machine:.*AArch64"
-          "$readelf" --dyn-syms "$so" | grep -q PLGetModRegistration
-          # Not exported by every LeviLauncher build -> dlopen would fail at runtime.
-          if "$readelf" --dyn-syms "$so" | grep -q resolveSignature; then
-            echo "library imports pl::memory::resolveSignature"; exit 1
+          # Minsa is the only host: the library must link libminsa.so and import nothing from Preloader.
+          "$readelf" -d "$so" | grep -q "NEEDED.*libminsa.so"
+          if "$readelf" --dyn-syms "$so" | grep -E "UND.*(_ZN2pl|PLGetModRegistration)"; then
+            echo "library imports Preloader (pl::) symbols"; exit 1
           fi
+          # Every imported Minsa symbol must be exported by the bundled libminsa.so.
+          "$readelf" --dyn-syms --wide "$so" | awk '$7=="UND" && $8 ~ /^_ZNK?5minsa/ {print $8}' | sort -u > imported.txt
+          "$readelf" --dyn-syms --wide third_party/minsa/lib/libminsa.so | awk '$7!="UND" {print $8}' | sort -u > exported.txt
+          missing="$(comm -23 imported.txt exported.txt)"
+          if [ -n "$missing" ]; then echo "Minsa symbols not exported by libminsa.so:"; echo "$missing"; exit 1; fi
           ls -l "$so"
 
-      - name: Package .mcmod / .levipack
+      - name: Check package
         run: |
-          xmake package -y -o dist
-          unzip -t dist/DynamicPlayerHeads-Android-1.26.70.mcmod
-          cmp dist/DynamicPlayerHeads-Android-1.26.70.mcmod dist/DynamicPlayerHeads-Android-1.26.70.levipack
+          cd build/android-release
+          unzip -t DynamicPlayerHeads-Android-1.26.70.mcmod
+          cmp DynamicPlayerHeads-Android-1.26.70.mcmod DynamicPlayerHeads-Android-1.26.70.levipack
 
       - uses: actions/upload-artifact@v7
         with:
           name: Dynamic-Player-Heads-Android-1.26.70-ARM64
           path: |
-            dist/*.mcmod
-            dist/*.levipack
+            build/android-release/*.mcmod
+            build/android-release/*.levipack
           if-no-files-found: error
 
   windows:

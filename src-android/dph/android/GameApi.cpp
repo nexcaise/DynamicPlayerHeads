@@ -1,6 +1,6 @@
 #include "dph/android/GameApi.h"
 
-#include "dph/android/SignatureScanner.h"
+#include "minsa/api/memory/Signature.h"
 
 namespace dph::android {
 
@@ -29,7 +29,7 @@ inline constexpr std::string_view SigHudFinish =
     "? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 FD 03 00 91 ? ? ? F9 ? ? ? 1E";
 
 std::uintptr_t findSignature(std::string_view signature) {
-    return SignatureScanner::find(GameLibrary, signature);
+    return minsa::memory::resolveSignature(GameLibrary, signature);
 }
 
 } // namespace

@@ -6,7 +6,7 @@
 
 namespace dph::android {
 
-/// Game functions resolved from libminecraftpe.so by byte signature.
+/// Game functions resolved from libminecraftpe.so by byte signature (Minsa signature scanner).
 class GameApi {
 public:
     using GetLocalPlayerFn   = void* (*)(void*);

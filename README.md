@@ -4,7 +4,7 @@ A native Minecraft Bedrock client mod that replaces vanilla player locator-bar d
 
 ## Platform targets
 
-- **Android:** Bedrock 1.26.70 / LeviLauncher profile 1.26.70.03, ARM64, packaged for LeviLauncher/Preloader Android.
+- **Android:** Bedrock 1.26.70 / LeviLauncher profile 1.26.70.03, ARM64, native mod on the Minsa SDK (no Preloader), packaged for LeviLauncher.
 - **Windows:** LeviLamina client 26.60.14 (Bedrock 1.26.60), x64.
 
 The Android manifest explicitly accepts both version strings, since LeviLauncher compares the complete profile version.
@@ -14,24 +14,26 @@ The Android manifest explicitly accepts both version strings, since LeviLauncher
 | Path | What it is |
 | ---- | ---------- |
 | `src/dph/core` | Platform-independent core: head extraction, skin cache, waypoint cache, marker projection. Header-only, no game dependencies. |
-| `src-android/dph/android` | Android (Preloader) adapter. |
+| `src-android/dph/android` | Android (Minsa) adapter. |
 | `src-windows/dph/win` | Windows (LeviLamina client) adapter. |
 | `src-test/common` | GTest suites for the core. |
+| `third_party/minsa` | Minsa SDK used by the Android build. |
 | `scripts` | `format_all.py` (applies / checks `.clang-format`). |
 | `docs` | Platform notes and contributor guides. |
 | `manifest.json`, `manifest.android.json`, `lip.toml` | Package metadata (Windows template, Android, LIP). |
 
 ## Building
 
-Everything is built with [xmake](https://xmake.io). See [docs/contributing/building.md](docs/contributing/building.md).
+Android is built with CMake; Windows and the tests with [xmake](https://xmake.io). See [docs/contributing/building.md](docs/contributing/building.md).
 
 ```sh
 # Core tests (any host)
 xmake f --tests=y && xmake build && xmake test
 
 # Android ARM64 (.mcmod / .levipack)
-xmake f -p android -a arm64-v8a -m release --ndk=$ANDROID_NDK_HOME --ndk_sdkver=26 -y
-xmake package -y -o dist
+export ANDROID_NDK_HOME=/path/to/ndk
+cmake --preset android-release && cmake --build --preset android-release
+# -> build/android-release/DynamicPlayerHeads-Android-1.26.70.{mcmod,levipack}
 
 # Windows (LeviLamina 26.60.14 client)
 xmake f -p windows -a x64 -m release -y && xmake
