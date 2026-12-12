@@ -49,7 +49,14 @@ if(NOT TARGET minsa_fmod)
         IMPORTED_SONAME "libfmod.so")
 endif()
 
-find_package(Minsa CONFIG REQUIRED PATHS "${MINSA_ROOT}/lib/cmake/Minsa" NO_DEFAULT_PATH)
+# The NDK toolchain sets CMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY, which would re-root the search under the
+# NDK sysroot and never see third_party/minsa; NO_CMAKE_FIND_ROOT_PATH opts out for this lookup.
+if(POLICY CMP0144)
+    cmake_policy(SET CMP0144 NEW) # MINSA_ROOT is our own variable, not find_package's <PKG>_ROOT hint
+endif()
+set(Minsa_DIR "${MINSA_ROOT}/lib/cmake/Minsa" CACHE PATH "" FORCE)
+find_package(Minsa CONFIG REQUIRED PATHS "${MINSA_ROOT}/lib/cmake/Minsa"
+             NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 
 # The SDK only ships a Release import; use it for every configuration.
 set_target_properties(minsa::minsa PROPERTIES
