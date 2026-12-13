@@ -1,14 +1,21 @@
-name: Android Bedrock 1.26.70 ARM64 build
+name: Android 1.26.70 ARM64
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     paths:
-      - "src/shared/**"
-      - "src/android/**"
-      - "android/**"
-      - ".github/workflows/android-1.26.70.yml"
+      - 'src/android/**'
+      - 'src/shared/**'
+      - 'android/**'
+      - 'third_party/preloader/**'
+      - '.github/workflows/android-1.26.70.yml'
   pull_request:
+    paths:
+      - 'src/android/**'
+      - 'src/shared/**'
+      - 'android/**'
+      - 'third_party/preloader/**'
+      - '.github/workflows/android-1.26.70.yml'
   workflow_dispatch:
 
 permissions:
@@ -24,18 +31,12 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android NDK
+      - name: Install matching Android NDK
         run: |
+          set -euo pipefail
           sdkmanager --install "platform-tools" "ndk;28.2.13676358"
           test -d "$ANDROID_HOME/ndk/28.2.13676358"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-
-      - name: Checkout matching Preloader Android API headers
-        uses: actions/checkout@v4
-        with:
-          repository: LiteLDev/preloader-android
-          ref: cc08b40a31471d3e2dedb267f5f17b28da2b0604
-          path: third_party/preloader-android
 
       - name: Checkout fmt headers for Preloader Logger
         uses: actions/checkout@v4
@@ -44,28 +45,57 @@ jobs:
           ref: 11.2.0
           path: third_party/fmt
 
-      - name: Compile Android ARM64 native mod
+      - name: Verify supplied Preloader binary
         shell: bash
         run: |
           set -euo pipefail
-          compiler="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
+          preloader="third_party/preloader/lib/ARM64/libpreloader.so"
+          test -f "$preloader"
+          llvm_readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$llvm_readelf" -h "$preloader" | grep -q 'AArch64'
+          "$llvm_readelf" -d "$preloader" | grep -Fq 'Library soname: [libpreloader.so]'
+          "$llvm_readelf" -Ws "$preloader" | c++filt | grep -q 'pl::memory::resolveSignature'
+          "$llvm_readelf" -Ws "$preloader" | c++filt | grep -q 'pl::modmenu::submitDrawCommands'
+
+      - name: Compile Android ARM64 native mod against supplied Preloader
+        shell: bash
+        run: |
+          set -euo pipefail
+          compiler="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang++"
+          llvm_readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          llvm_nm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          preloader_dir="third_party/preloader/lib/ARM64"
           test -x "$compiler"
           mkdir -p dist/staging
           "$compiler" \
-            -std=c++20 -O2 -fPIC -DFMT_HEADER_ONLY -fvisibility=hidden -fvisibility-inlines-hidden \
+            -std=c++20 -O2 -fPIC -DFMT_HEADER_ONLY \
+            -fvisibility=hidden -fvisibility-inlines-hidden \
             -ffunction-sections -fdata-sections \
-            -I third_party/preloader-android/include \
+            -I third_party/preloader/include \
             -I third_party/fmt/include \
             -I src \
             -shared src/android/AndroidMod.cpp \
-            -o dist/staging/libdynamic_player_heads.so \
-            -Wl,--unresolved-symbols=ignore-all \
+            -L "$preloader_dir" \
+            -Wl,--no-as-needed -lpreloader -Wl,--as-needed \
+            -Wl,--no-undefined \
             -Wl,--gc-sections \
-            -Wl,-z,max-page-size=16384
-          llvm_readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          "$llvm_readelf" -h dist/staging/libdynamic_player_heads.so
-          "$llvm_readelf" -Ws dist/staging/libdynamic_player_heads.so > dist/staging/symbols.txt
-          grep -q PLGetModRegistration dist/staging/symbols.txt
+            -Wl,--hash-style=gnu \
+            -Wl,-z,max-page-size=16384 \
+            -Wl,-soname,libdynamic_player_heads.so \
+            -landroid -llog -ldl -lm -lc++_shared \
+            -o dist/staging/libdynamic_player_heads.so
+
+          mod="dist/staging/libdynamic_player_heads.so"
+          "$llvm_readelf" -h "$mod"
+          "$llvm_readelf" -d "$mod" > dist/staging/dynamic-section.txt
+          grep -Fq 'Shared library: [libpreloader.so]' dist/staging/dynamic-section.txt
+          "$llvm_readelf" -Ws "$mod" > dist/staging/symbols.txt
+          grep -q 'PLGetModRegistration' dist/staging/symbols.txt
+          "$llvm_nm" -D --undefined-only --demangle "$mod" > dist/staging/undefined.txt
+          grep -q 'pl::memory::resolveSignature' dist/staging/undefined.txt
+          grep -q 'pl::memory::hook(' dist/staging/undefined.txt
+          grep -q 'pl::modmenu::registerModule' dist/staging/undefined.txt
+          grep -q 'pl::modmenu::submitDrawCommands' dist/staging/undefined.txt
 
       - name: Package Android 1.26.70 mod
         shell: bash
@@ -85,4 +115,5 @@ jobs:
           path: |
             dist/*.mcmod
             dist/*.levipack
+            dist/staging/dynamic-section.txt
           if-no-files-found: error

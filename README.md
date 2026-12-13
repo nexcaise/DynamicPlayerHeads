@@ -23,7 +23,7 @@ A GitHub Actions workflow builds it against the pinned LeviLamina 26.60.14 clien
 
 ## Android status
 
-Android is built separately for Bedrock 1.26.70 / profile 1.26.70.03. The Android adapter and package workflow are maintained under `android/`; the Windows DLL must never be loaded by the Android client.
+Android is built separately for Bedrock 1.26.70 / profile 1.26.70.03. The Android adapter and package workflow are maintained under `android/`. It links directly against the supplied ARM64 Preloader binary in `third_party/preloader/`; the Preloader runtime itself remains provided by LeviLauncher and is not bundled in the mod package. The Windows DLL must never be loaded by the Android client.
 
 ## Native integration notes
 
